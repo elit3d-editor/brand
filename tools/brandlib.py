@@ -24,7 +24,6 @@ FONT = str(TOOLS / "fonts" / "oxanium_variable.ttf")
 WORDMARK_WEIGHT = 700
 TAGLINE_WEIGHT = 500
 WORDMARK_TRACKING = 0.0
-KERNING = {}
 
 THEMES = {
     "dark": dict(bg=role("dark", "background"), text=role("dark", "text"), accent=GREEN[400], muted=role("dark", "text-muted"),
@@ -118,8 +117,6 @@ def _layout(weight, value, size, x, y, tracking, colors):
         gs[gname].draw(TransformPen(pen, (s, 0, 0, -s, x + cx * s, y)))
         parts.append(((colors or {}).get(i), pen.getCommands()))
         cx += f["hmtx"][gname][0] + tracking * upm
-        if i + 1 < len(value):
-            cx += KERNING.get(value[i:i + 2], 0) * upm
     return parts, (cx - tracking * upm) * s
 
 
