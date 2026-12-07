@@ -1,0 +1,127 @@
+name: Sync consumers
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - logo/**
+      - lockups/**
+      - social/**
+      - splash/**
+      - tokens/**
+      - sync.yml
+      - .github/workflows/sync-consumers.yml
+  workflow_dispatch:
+
+concurrency:
+  group: sync-consumers
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SYNC_BRANCH: chore/brand-sync
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      consumers: ${{ steps.read.outputs.consumers }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: read
+        run: echo "consumers=$(yq -o=json -I=0 '.consumers // []' sync.yml)" >> "$GITHUB_OUTPUT"
+
+  sync:
+    needs: plan
+    if: needs.plan.outputs.consumers != '[]'
+    name: ${{ matrix.consumer.repo }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        consumer: ${{ fromJSON(needs.plan.outputs.consumers) }}
+    env:
+      REPO: ${{ matrix.consumer.repo }}
+      FILES: ${{ toJSON(matrix.consumer.files) }}
+      NOTES: ${{ matrix.consumer.notes }}
+    steps:
+      - id: target
+        run: |
+          echo "owner=${REPO%%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${REPO#*/}" >> "$GITHUB_OUTPUT"
+
+      - id: token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.BRAND_SYNC_APP_ID }}
+          private-key: ${{ secrets.BRAND_SYNC_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.name }}
+
+      - uses: actions/checkout@v5
+        with:
+          path: brand
+
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ matrix.consumer.repo }}
+          token: ${{ steps.token.outputs.token }}
+          path: consumer
+
+      - name: Copy the files and open or update the pull request
+        working-directory: consumer
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          git switch -C "$SYNC_BRANCH"
+          jq -r 'to_entries[] | "\(.key)\t\(.value)"' <<< "$FILES" | while IFS=$'\t' read -r src dst; do
+            mkdir -p "$(dirname "$dst")"
+            cp "../brand/$src" "$dst"
+          done
+          git add -A
+
+          pr=$(gh pr list -R "$REPO" --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number // empty')
+
+          if git diff --cached --quiet; then
+            echo "$REPO is already in sync."
+            if [ -n "$pr" ]; then
+              gh pr close "$pr" -R "$REPO" --delete-branch \
+                --comment "Closed: \`main\` already matches ${GITHUB_REPOSITORY}@${GITHUB_SHA::7}."
+            fi
+            exit 0
+          fi
+
+          # shellcheck disable=SC2016
+          changed=$(git diff --cached --name-only | sed 's/^/- `/; s/$/`/')
+          bot_id=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)
+          git -c user.name="${APP_SLUG}[bot]" \
+              -c user.email="${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com" \
+              commit -q -m "chore: sync brand assets from ${GITHUB_REPOSITORY}@${GITHUB_SHA::7}"
+          git push --force -q origin "$SYNC_BRANCH"
+
+          brand_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          {
+            echo "Brand files from [${GITHUB_REPOSITORY}@${GITHUB_SHA::7}](${brand_url}/commit/${GITHUB_SHA}), copied as listed in [\`sync.yml\`](${brand_url}/blob/${GITHUB_SHA}/sync.yml)."
+            echo
+            echo "Changed files:"
+            echo
+            echo "$changed"
+            if [ -n "$NOTES" ]; then
+              echo
+              echo "$NOTES"
+            fi
+            echo
+            echo "This branch is rewritten on every brand change; commit fixes on top only right before merging."
+          } > "$RUNNER_TEMP/body.md"
+
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" -R "$REPO" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create -R "$REPO" --head "$SYNC_BRANCH" \
+              --title "chore: sync brand assets" --body-file "$RUNNER_TEMP/body.md"
+          fi

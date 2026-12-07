@@ -1,0 +1,30 @@
+name: Generated files
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Regenerate the tokens and the logo SVGs
+        working-directory: tools
+        run: |
+          python palette.py
+          python logo.py
+
+      - name: Fail if they differ from the committed files
+        run: |
+          git add -N tokens logo
+          git diff --exit-code --stat -- tokens logo

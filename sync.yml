@@ -1,0 +1,17 @@
+# Brand files copied into the repositories that use them. A push to main that changes any of them opens or
+# updates the pull request from the branch chore/brand-sync in each repository below.
+#
+# repo:  owner/name of the consumer; the brand sync GitHub App must be installed on it.
+# files: brand path -> path in the consumer, copied byte for byte.
+# notes: Markdown added to the pull request body, for steps the copy cannot do on its own.
+
+consumers:
+  - repo: christt105/Elit3D-Godot
+    files:
+      logo/elit3d_logo.svg: src/Elit3D.Editor/Art/icon.svg
+      splash/elit3d_splash_3840x2160.png: src/Elit3D.Editor/Art/splash-screen.png
+      tokens/BrandColors.cs: src/Elit3D.Editor/Brand/BrandColors.cs
+      tokens/elit3d_palette.tres: src/Elit3D.Editor/Brand/elit3d_palette.tres
+    notes: |
+      If `BrandColors.cs` changed, regenerate the editor theme on this branch with `scripts/generate-theme.sh` and
+      push the result: the theme test fails until the committed theme matches the new colours.
