@@ -275,7 +275,7 @@ def brand_colors_cs():
             lines.append(f"    public static readonly Color {_pascal(theme)}{_pascal(name)} = {source};")
         lines.append("")
     lines[-1] = "}"
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines)
 
 
 def main():
