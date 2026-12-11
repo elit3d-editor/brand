@@ -117,7 +117,13 @@ export CHROME=/path/to/chrome-headless-shell
 .venv/bin/python splash.py   # boot splash
 ```
 
-After changing the logo, copy `logo/elit3d_logo.svg` over the project icon of the editor (`src/Elit3D.Editor/Art/icon.svg`). After changing the splash, copy `splash/elit3d_splash_3840x2160.png` over the boot splash there.
+Commit the regenerated files: CI regenerates `tokens/` and the logo SVGs and fails if they differ from the committed ones (the PNGs are not checked, their bytes change between Chrome versions).
+
+## Syncing the repositories that use the brand
+
+`sync.yml` lists each repository that uses brand files and where each file goes. A push to `main` that changes `logo/`, `lockups/`, `social/`, `splash/`, `tokens/` or `sync.yml` (or a manual run of the **Sync consumers** workflow) copies those files into each repository and opens or updates a pull request from the branch `chore/brand-sync` there, so its own CI runs before the change lands. When a repository already matches, nothing is opened and a stale sync pull request is closed.
+
+The workflow authenticates as a GitHub App installed on every consumer: its id goes in the repository variable `BRAND_SYNC_APP_ID` and its private key in the secret `BRAND_SYNC_PRIVATE_KEY`. The App needs read and write access to contents and pull requests. To add a consumer, add it to `sync.yml` and give the App access to that repository.
 
 | To change | Edit |
 |---|---|
